@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shift Scheduler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0a0a0a; /* Almost black */
+            color: #f0f0f0;
+        }
+        .bg-navy { background-color: #001f3f; }
+        .bg-gold { background-color: #ffd700; }
+        .text-gold { color: #ffd700; }
+        .border-gold { border-color: #ffd700; }
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .btn-gold {
+            background-color: #ffd700;
+            color: #001f3f;
+            border: 2px solid #ffd700;
+        }
+        .btn-gold:hover {
+            background-color: #e6c300;
+            border-color: #e6c300;
+        }
+        .btn-navy {
+            background-color: #001f3f;
+            color: #ffd700;
+            border: 2px solid #ffd700;
+        }
+        .btn-navy:hover {
+            background-color: #003366;
+        }
+        .btn-added {
+            background-color: #5a5021; /* Faded gold */
+            color: #aaa;
+            border-color: #5a5021;
+            cursor: not-allowed;
+        }
+        .card {
+            background-color: #001f3f;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .input-field {
+            background-color: #1a1a1a;
+            border: 1px solid #444;
+            color: #f0f0f0;
+            border-radius: 0.375rem;
+            padding: 0.5rem 0.75rem;
+            width: 100%;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.7);
+        }
+        .modal-content {
+            background-color: #001f3f;
+            margin: 10% auto;
+            padding: 2rem;
+            border: 1px solid #ffd700;
+            width: 80%;
+            max-width: 500px;
+            border-radius: 0.75rem;
+        }
+        /* Styles for the new schedule view */
+        .schedule-day-card {
+            background-color: #002b5c;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            border-left: 5px solid #ffd700;
+        }
+        .schedule-shift {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid #003366;
+        }
+        .schedule-shift:first-child {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none;
+        }
+        .schedule-shift-title {
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: #ffd700;
+        }
+        .schedule-employee-list {
+            list-style-type: none;
+            padding-left: 0;
+            margin-top: 0.5rem;
+        }
+        .schedule-employee-item {
+            background-color: #001f3f;
+            padding: 0.75rem;
+            margin-top: 0.5rem;
+            border-radius: 0.375rem;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app-container" class="max-w-7xl mx-auto">
+        <header class="flex justify-between items-center mb-8 pb-4 border-b-2 border-gold">
+            <h1 id="app-title" class="text-3xl md:text-4xl font-bold text-gold">Shift Scheduler</h1>
+            <nav>
+                <button id="home-btn" class="btn btn-navy mr-2">Home</button>
+                <button id="current-schedule-btn" class="btn btn-navy mr-2 hidden">Current Schedule</button>
+                <button id="admin-view-btn" class="btn btn-navy mr-2">Admin Panel</button>
+                <button id="archive-btn" class="btn btn-navy">Archive</button>
+            </nav>
+        </header>
+
+        <main id="main-content">
+            <!-- Employee View (Default) -->
+            <div id="employee-view">
+                <div id="employee-name-prompt" class="card text-center">
+                    <h2 id="welcome-title" class="text-2xl font-semibold mb-4 text-gold">Welcome</h2>
+                    <p class="mb-4">Please enter your name to view and select available shifts.</p>
+                    <input type="text" id="employee-name" placeholder="Your Full Name" class="input-field max-w-sm mx-auto mb-4">
+                    <button id="submit-name-btn" class="btn btn-gold">Continue</button>
+                </div>
+
+                <div id="shift-selection-view" class="hidden">
+                    <h2 class="text-2xl font-semibold mb-4 text-gold">Select Your Availability</h2>
+                    <p class="mb-6">Welcome, <span id="display-employee-name" class="font-bold"></span>! Check the boxes for the shifts you can work.</p>
+                    <div id="shift-list-employee" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+                    <div class="text-center mt-8">
+                        <button id="submit-availability-btn" class="btn btn-gold">Submit Availability</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin View -->
+            <div id="admin-view" class="hidden">
+                <div id="admin-login" class="card max-w-md mx-auto text-center">
+                    <h2 class="text-2xl font-semibold mb-4 text-gold">Admin Access</h2>
+                    <input type="password" id="admin-password" placeholder="Password" class="input-field mb-4">
+                    <button id="admin-login-btn" class="btn btn-gold">Login</button>
+                </div>
+
+                <div id="admin-panel" class="hidden">
+                    <h2 class="text-3xl font-bold mb-6 text-gold">Admin Dashboard</h2>
+                    
+                    <!-- Site Customization Section -->
+                    <div class="card mb-8">
+                        <h3 class="text-2xl font-semibold mb-4 text-gold border-b border-gold pb-2">Site Customization</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                            <div>
+                                <label class="block mb-1 text-sm font-medium">Main Title</label>
+                                <input type="text" id="site-title-input" class="input-field">
+                            </div>
+                            <div>
+                                <label class="block mb-1 text-sm font-medium">Welcome Message</label>
+                                <input type="text" id="welcome-message-input" class="input-field">
+                            </div>
+                        </div>
+                        <button id="save-customization-btn" class="btn btn-gold">Save Customizations</button>
+                    </div>
+
+                    <!-- Shift Creation Section -->
+                    <div class="card mb-8">
+                        <h3 class="text-2xl font-semibold mb-4 text-gold border-b border-gold pb-2">Create & Manage Shifts</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                            <input type="text" id="day-name" placeholder="Day Name (e.g., Day 1, Monday)" class="input-field">
+                            <input type="text" id="day-description" placeholder="Day Description (optional)" class="input-field">
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                            <div>
+                                <label class="block mb-1 text-sm font-medium">AM Shift Time</label>
+                                <input type="text" id="am-shift-time" placeholder="e.g., 8:00 AM - 4:00 PM" class="input-field">
+                            </div>
+                            <div>
+                                <label class="block mb-1 text-sm font-medium">PM Shift Time</label>
+                                <input type="text" id="pm-shift-time" placeholder="e.g., 4:00 PM - 12:00 AM" class="input-field">
+                            </div>
+                        </div>
+                        <button id="add-day-btn" class="btn btn-gold">Add Day/Shift</button>
+                        <div id="current-shifts-admin" class="mt-6">
+                            <h4 class="text-xl font-semibold mb-2 text-gold">Current Shift Structure</h4>
+                            <div id="shift-list-admin" class="space-y-4"></div>
+                        </div>
+                    </div>
+
+                    <!-- Employee Requests Section -->
+                    <div class="card mb-8">
+                        <div class="flex justify-between items-center mb-4 border-b border-gold pb-2">
+                            <h3 class="text-2xl font-semibold text-gold">Employee Requests</h3>
+                            <button id="refresh-requests-btn" class="btn btn-navy btn-sm !p-2">Refresh</button>
+                        </div>
+                        <div id="employee-requests-list" class="space-y-4"></div>
+                    </div>
+                    
+                    <!-- Finalize and Other Actions -->
+                    <div class="card text-center">
+                        <h3 class="text-2xl font-semibold mb-4 text-gold">Finalize & Actions</h3>
+                        <div class="flex flex-wrap justify-center gap-4">
+                           <button id="create-schedule-btn" class="btn btn-gold">Create Schedule</button>
+                           <button id="clear-schedule-btn" class="btn btn-navy">Clear Current Schedule</button>
+                           <button id="archive-schedule-btn" class="btn btn-navy">Archive Schedule</button>
+                           <button id="export-schedule-btn" class="btn btn-navy">Export to Excel</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Finalized Schedule View -->
+            <div id="finalized-schedule-view" class="hidden">
+                 <h2 class="text-3xl font-bold mb-6 text-gold">Current Schedule</h2>
+                 <div id="finalized-schedule-content" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </div>
+
+            <!-- Archive View -->
+            <div id="archive-view" class="hidden">
+                <h2 class="text-3xl font-bold mb-6 text-gold">Archived Schedules</h2>
+                <div id="archive-list" class="space-y-4"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for messages -->
+    <div id="message-modal" class="modal">
+        <div class="modal-content text-center">
+            <p id="modal-message" class="text-lg mb-6"></p>
+            <button id="modal-close-btn" class="btn btn-gold">Close</button>
+        </div>
+    </div>
+    
+    <!-- Modal for archive naming -->
+    <div id="archive-name-modal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-semibold mb-4 text-gold">Archive Schedule</h3>
+            <p class="mb-4">Please enter a name for this schedule archive (e.g., "Week of Aug 18").</p>
+            <input type="text" id="archive-name-input" class="input-field mb-4" placeholder="Schedule Name">
+            <div class="flex justify-end gap-4">
+                <button id="cancel-archive-btn" class="btn btn-navy">Cancel</button>
+                <button id="confirm-archive-btn" class="btn btn-gold">Confirm Archive</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Data is stored in localStorage for demonstration.
+        // For a real-world app, you would replace localStorage with a real-time database like Firestore.
+        
+        // --- DOM Elements ---
+        const appTitleElement = document.getElementById('app-title');
+        const welcomeTitleElement = document.getElementById('welcome-title');
+        const homeBtn = document.getElementById('home-btn');
+        const currentScheduleBtn = document.getElementById('current-schedule-btn');
+        const adminViewBtn = document.getElementById('admin-view-btn');
+        const archiveBtn = document.getElementById('archive-btn');
+        const mainContent = document.getElementById('main-content');
+        const employeeView = document.getElementById('employee-view');
+        const adminView = document.getElementById('admin-view');
+        const finalizedScheduleView = document.getElementById('finalized-schedule-view');
+        const archiveView = document.getElementById('archive-view');
+        
+        const employeeNamePrompt = document.getElementById('employee-name-prompt');
+        const shiftSelectionView = document.getElementById('shift-selection-view');
+        const employeeNameInput = document.getElementById('employee-name');
+        const submitNameBtn = document.getElementById('submit-name-btn');
+        const displayEmployeeName = document.getElementById('display-employee-name');
+        const shiftListEmployee = document.getElementById('shift-list-employee');
+        const submitAvailabilityBtn = document.getElementById('submit-availability-btn');
+
+        const adminLogin = document.getElementById('admin-login');
+        const adminPasswordInput = document.getElementById('admin-password');
+        const adminLoginBtn = document.getElementById('admin-login-btn');
+        const adminPanel = document.getElementById('admin-panel');
+
+        const siteTitleInput = document.getElementById('site-title-input');
+        const welcomeMessageInput = document.getElementById('welcome-message-input');
+        const saveCustomizationBtn = document.getElementById('save-customization-btn');
+
+        const dayNameInput = document.getElementById('day-name');
+        const dayDescriptionInput = document.getElementById('day-description');
+        const amShiftTimeInput = document.getElementById('am-shift-time');
+        const pmShiftTimeInput = document.getElementById('pm-shift-time');
+        const addDayBtn = document.getElementById('add-day-btn');
+        const shiftListAdmin = document.getElementById('shift-list-admin');
+        
+        const employeeRequestsList = document.getElementById('employee-requests-list');
+        const refreshRequestsBtn = document.getElementById('refresh-requests-btn');
+        const createScheduleBtn = document.getElementById('create-schedule-btn');
+        const clearScheduleBtn = document.getElementById('clear-schedule-btn');
+        const archiveScheduleBtn = document.getElementById('archive-schedule-btn');
+        const exportScheduleBtn = document.getElementById('export-schedule-btn');
+        const finalizedScheduleContent = document.getElementById('finalized-schedule-content');
+        
+        const archiveList = document.getElementById('archive-list');
+        
+        const messageModal = document.getElementById('message-modal');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+
+        const archiveNameModal = document.getElementById('archive-name-modal');
+        const archiveNameInput = document.getElementById('archive-name-input');
+        const cancelArchiveBtn = document.getElementById('cancel-archive-btn');
+        const confirmArchiveBtn = document.getElementById('confirm-archive-btn');
+
+        // --- State Management (using localStorage) ---
+        let state = {
+            appTitle: JSON.parse(localStorage.getItem('appTitle')) || 'Shift Scheduler',
+            welcomeMessage: JSON.parse(localStorage.getItem('welcomeMessage')) || 'Welcome',
+            isScheduleLive: JSON.parse(localStorage.getItem('isScheduleLive')) || false,
+            shifts: JSON.parse(localStorage.getItem('shifts')) || [],
+            requests: JSON.parse(localStorage.getItem('requests')) || [],
+            finalizedSchedule: JSON.parse(localStorage.getItem('finalizedSchedule')) || null,
+            archives: JSON.parse(localStorage.getItem('archives')) || [],
+            currentEmployee: '',
+            isAdminLoggedIn: false
+        };
+
+        function saveState() {
+            localStorage.setItem('appTitle', JSON.stringify(state.appTitle));
+            localStorage.setItem('welcomeMessage', JSON.stringify(state.welcomeMessage));
+            localStorage.setItem('isScheduleLive', JSON.stringify(state.isScheduleLive));
+            localStorage.setItem('shifts', JSON.stringify(state.shifts));
+            localStorage.setItem('requests', JSON.stringify(state.requests));
+            localStorage.setItem('finalizedSchedule', JSON.stringify(state.finalizedSchedule));
+            localStorage.setItem('archives', JSON.stringify(state.archives));
+        }
+
+        // --- Utility Functions ---
+        function showModal(message) {
+            modalMessage.textContent = message;
+            messageModal.style.display = 'block';
+        }
+
+        function hideModal() {
+            messageModal.style.display = 'none';
+        }
+        
+        function switchView(viewId) {
+            [employeeView, adminView, finalizedScheduleView, archiveView].forEach(v => v.classList.add('hidden'));
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        // --- Render Functions ---
+        function renderNav() {
+            if (state.isScheduleLive) {
+                currentScheduleBtn.classList.remove('hidden');
+            } else {
+                currentScheduleBtn.classList.add('hidden');
+            }
+        }
+
+        function renderCustomText() {
+            appTitleElement.textContent = state.appTitle;
+            welcomeTitleElement.textContent = state.welcomeMessage;
+        }
+
+        function renderEmployeeShifts() {
+            shiftListEmployee.innerHTML = '';
+            if (state.shifts.length === 0) {
+                shiftListEmployee.innerHTML = '<p>No shifts have been created by the admin yet. Please check back later.</p>';
+                return;
+            }
+            state.shifts.forEach((day, index) => {
+                const dayCard = document.createElement('div');
+                dayCard.className = 'card';
+                dayCard.innerHTML = `
+                    <h3 class="text-xl font-bold text-gold mb-2">${day.name}</h3>
+                    <p class="text-sm text-gray-300 mb-4">${day.description || ''}</p>
+                    <div class="space-y-3">
+                        <div class="flex items-center">
+                            <input type="checkbox" id="am-${index}" data-day-index="${index}" data-shift-type="AM" class="mr-3 h-5 w-5 rounded border-gray-300 text-gold focus:ring-gold">
+                            <label for="am-${index}">AM: ${day.amTime}</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" id="pm-${index}" data-day-index="${index}" data-shift-type="PM" class="mr-3 h-5 w-5 rounded border-gray-300 text-gold focus:ring-gold">
+                            <label for="pm-${index}">PM: ${day.pmTime}</label>
+                        </div>
+                    </div>
+                `;
+                shiftListEmployee.appendChild(dayCard);
+            });
+        }
+        
+        function renderAdminShifts() {
+            shiftListAdmin.innerHTML = '';
+            if (state.shifts.length === 0) {
+                shiftListAdmin.innerHTML = '<p>No shifts created yet.</p>';
+                return;
+            }
+            state.shifts.forEach((day, index) => {
+                const shiftDiv = document.createElement('div');
+                shiftDiv.className = 'p-4 border border-gold rounded-lg';
+                shiftDiv.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h5 class="font-bold text-lg text-gold">${day.name}</h5>
+                            <p class="text-sm">${day.description || 'No description'}</p>
+                            <p class="text-sm mt-1">AM: ${day.amTime} | PM: ${day.pmTime}</p>
+                        </div>
+                        <button data-index="${index}" class="remove-day-btn btn btn-navy btn-sm !p-2">Remove</button>
+                    </div>
+                `;
+                shiftListAdmin.appendChild(shiftDiv);
+            });
+            document.querySelectorAll('.remove-day-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const index = e.target.dataset.index;
+                    state.shifts.splice(index, 1);
+                    saveState();
+                    renderAll();
+                });
+            });
+        }
+        
+        function renderEmployeeRequests() {
+            employeeRequestsList.innerHTML = '';
+            if (state.shifts.length === 0) {
+                 employeeRequestsList.innerHTML = '<p>Create shifts first to see requests.</p>';
+                 return;
+            }
+            
+            state.shifts.forEach((day, dayIndex) => {
+                const dayDiv = document.createElement('div');
+                dayDiv.className = 'p-4 border border-gold rounded-lg mb-4';
+                dayDiv.innerHTML = `<h4 class="text-xl font-semibold text-gold mb-3">${day.name}</h4>`;
+                
+                ['AM', 'PM'].forEach(shiftType => {
+                    const shiftDiv = document.createElement('div');
+                    shiftDiv.className = 'mb-3';
+                    const shiftTime = shiftType === 'AM' ? day.amTime : day.pmTime;
+                    shiftDiv.innerHTML = `<h5 class="font-bold">${shiftType} Shift (${shiftTime})</h5>`;
+                    
+                    const availableEmployees = state.requests
+                        .filter(req => req.dayIndex === dayIndex && req.shiftType === shiftType)
+                        .map(req => req.employeeName);
+                    
+                    if (availableEmployees.length > 0) {
+                        const list = document.createElement('ul');
+                        list.className = 'list-disc list-inside pl-2';
+                        availableEmployees.forEach(name => {
+                            const li = document.createElement('li');
+                            li.className = 'flex items-center my-1';
+                            
+                            const isAssigned = state.shifts[dayIndex].assigned[shiftType].includes(name);
+                            const buttonHtml = isAssigned
+                                ? `<button class="btn btn-added btn-sm !p-1 !text-xs" disabled>Added</button>`
+                                : `<button data-day-index="${dayIndex}" data-shift-type="${shiftType}" data-employee-name="${name}" class="assign-btn btn btn-gold btn-sm !p-1 !text-xs">Assign</button>`;
+
+                            li.innerHTML = `
+                                ${buttonHtml}
+                                <span class="ml-3">${name}</span>
+                            `;
+                            list.appendChild(li);
+                        });
+                        shiftDiv.appendChild(list);
+                    } else {
+                        shiftDiv.innerHTML += '<p class="text-sm text-gray-400">No employees available for this shift.</p>';
+                    }
+                    
+                    // Manual Add
+                    const manualAddDiv = document.createElement('div');
+                    manualAddDiv.className = 'mt-2 flex gap-2 items-center';
+                    manualAddDiv.innerHTML = `
+                        <button data-day-index="${dayIndex}" data-shift-type="${shiftType}" class="manual-add-btn btn btn-navy btn-sm !p-1 !text-xs">Add</button>
+                        <input type="text" placeholder="Manually add staff" class="input-field !py-1 !w-auto grow">
+                    `;
+                    shiftDiv.appendChild(manualAddDiv);
+                    
+                    dayDiv.appendChild(shiftDiv);
+                });
+                
+                employeeRequestsList.appendChild(dayDiv);
+            });
+            
+            // Add event listeners for new buttons
+            document.querySelectorAll('.assign-btn').forEach(btn => btn.addEventListener('click', handleAssign));
+            document.querySelectorAll('.manual-add-btn').forEach(btn => btn.addEventListener('click', handleManualAdd));
+        }
+
+        function renderFinalizedSchedule() {
+            finalizedScheduleContent.innerHTML = '';
+            if (!state.finalizedSchedule) {
+                finalizedScheduleContent.innerHTML = '<p class="col-span-full">No schedule has been created yet.</p>';
+                return;
+            }
+            
+            const schedule = state.finalizedSchedule.schedule;
+            
+            Object.keys(schedule).forEach(dayName => {
+                const dayData = schedule[dayName];
+                const dayCard = document.createElement('div');
+                dayCard.className = 'schedule-day-card';
+
+                let amStaffHtml = dayData.AM.map(name => `<li class="schedule-employee-item">${name}</li>`).join('');
+                if (dayData.AM.length === 0) amStaffHtml = '<li>No staff assigned</li>';
+                
+                let pmStaffHtml = dayData.PM.map(name => `<li class="schedule-employee-item">${name}</li>`).join('');
+                if (dayData.PM.length === 0) pmStaffHtml = '<li>No staff assigned</li>';
+
+                dayCard.innerHTML = `
+                    <h3 class="text-2xl font-bold text-white mb-1">${dayName}</h3>
+                    <p class="text-sm text-gray-300 mb-4">${dayData.description || ''}</p>
+                    
+                    <div class="schedule-shift">
+                        <p class="schedule-shift-title">AM Shift: ${dayData.amTime}</p>
+                        <ul class="schedule-employee-list">${amStaffHtml}</ul>
+                    </div>
+
+                    <div class="schedule-shift">
+                        <p class="schedule-shift-title">PM Shift: ${dayData.pmTime}</p>
+                        <ul class="schedule-employee-list">${pmStaffHtml}</ul>
+                    </div>
+                `;
+                finalizedScheduleContent.appendChild(dayCard);
+            });
+        }
+        
+        function renderArchives() {
+            archiveList.innerHTML = '';
+            if (state.archives.length === 0) {
+                archiveList.innerHTML = '<p>No schedules have been archived.</p>';
+                return;
+            }
+            
+            const sortedArchives = [...state.archives].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            sortedArchives.forEach((archive, index) => {
+                const archiveDiv = document.createElement('div');
+                archiveDiv.className = 'card flex justify-between items-center';
+                archiveDiv.innerHTML = `
+                    <div>
+                        <h3 class="text-xl font-semibold text-gold">${archive.name}</h3>
+                        <p class="text-sm text-gray-300">Archived on: ${new Date(archive.timestamp).toLocaleString()}</p>
+                    </div>
+                    <div>
+                        <button data-archive-index="${index}" class="view-archive-btn btn btn-gold mr-2">View</button>
+                        <button data-archive-index="${index}" class="delete-archive-btn btn btn-navy">Delete</button>
+                    </div>
+                `;
+                archiveList.appendChild(archiveDiv);
+            });
+
+            document.querySelectorAll('.view-archive-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    const index = e.target.dataset.archiveIndex;
+                    const originalArchive = sortedArchives[index];
+                    state.finalizedSchedule = originalArchive.scheduleData;
+                    state.isScheduleLive = true; // When viewing an archive, treat it as live
+                    saveState();
+                    renderAll();
+                    switchView('finalized-schedule-view');
+                });
+            });
+            
+            document.querySelectorAll('.delete-archive-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    const index = e.target.dataset.archiveIndex;
+                    const originalArchive = sortedArchives[index];
+                    const actualIndex = state.archives.findIndex(a => a.timestamp === originalArchive.timestamp);
+                    if (actualIndex > -1) {
+                        state.archives.splice(actualIndex, 1);
+                        saveState();
+                        renderArchives();
+                    }
+                });
+            });
+        }
+
+        function renderAll() {
+            renderNav();
+            renderCustomText();
+            renderEmployeeShifts();
+            if (state.isAdminLoggedIn) {
+                renderAdminShifts();
+                renderEmployeeRequests();
+                siteTitleInput.value = state.appTitle;
+                welcomeMessageInput.value = state.welcomeMessage;
+            }
+            renderFinalizedSchedule();
+            renderArchives();
+        }
+
+        // --- Event Handlers ---
+        homeBtn.addEventListener('click', () => {
+            switchView('employee-view');
+            employeeNamePrompt.classList.remove('hidden');
+            shiftSelectionView.classList.add('hidden');
+        });
+        
+        currentScheduleBtn.addEventListener('click', () => {
+             switchView('finalized-schedule-view');
+        });
+
+        adminViewBtn.addEventListener('click', () => {
+            switchView('admin-view');
+            if (!state.isAdminLoggedIn) {
+                adminLogin.classList.remove('hidden');
+                adminPanel.classList.add('hidden');
+            } else {
+                adminLogin.classList.add('hidden');
+                adminPanel.classList.remove('hidden');
+            }
+        });
+
+        archiveBtn.addEventListener('click', () => {
+            if (!state.isAdminLoggedIn) {
+                showModal('You must be logged in as an admin to view archives.');
+                return;
+            }
+            renderArchives();
+            switchView('archive-view');
+        });
+
+        submitNameBtn.addEventListener('click', () => {
+            const name = employeeNameInput.value.trim();
+            if (name) {
+                state.currentEmployee = name;
+                displayEmployeeName.textContent = name;
+                employeeNamePrompt.classList.add('hidden');
+                shiftSelectionView.classList.remove('hidden');
+                renderEmployeeShifts();
+            } else {
+                showModal('Please enter your name.');
+            }
+        });
+
+        submitAvailabilityBtn.addEventListener('click', () => {
+            const selections = [];
+            document.querySelectorAll('#shift-list-employee input[type="checkbox"]:checked').forEach(cb => {
+                selections.push({
+                    dayIndex: parseInt(cb.dataset.dayIndex),
+                    shiftType: cb.dataset.shiftType
+                });
+            });
+
+            if (selections.length === 0) {
+                showModal('Please select at least one shift.');
+                return;
+            }
+
+            state.requests = state.requests.filter(req => req.employeeName !== state.currentEmployee);
+
+            selections.forEach(sel => {
+                state.requests.push({
+                    employeeName: state.currentEmployee,
+                    ...sel
+                });
+            });
+
+            saveState();
+            showModal('Your availability has been submitted successfully!');
+            employeeNameInput.value = '';
+            employeeNamePrompt.classList.remove('hidden');
+            shiftSelectionView.classList.add('hidden');
+        });
+
+        adminLoginBtn.addEventListener('click', () => {
+            if (adminPasswordInput.value === 'noodles') {
+                state.isAdminLoggedIn = true;
+                adminLogin.classList.add('hidden');
+                adminPanel.classList.remove('hidden');
+                adminPasswordInput.value = '';
+                renderAll();
+            } else {
+                showModal('Incorrect password.');
+                adminPasswordInput.value = '';
+            }
+        });
+
+        saveCustomizationBtn.addEventListener('click', () => {
+            const newSiteTitle = siteTitleInput.value.trim();
+            const newWelcomeMessage = welcomeMessageInput.value.trim();
+
+            if (newSiteTitle) state.appTitle = newSiteTitle;
+            if (newWelcomeMessage) state.welcomeMessage = newWelcomeMessage;
+
+            saveState();
+            renderCustomText();
+            showModal('Customizations saved successfully!');
+        });
+        
+        refreshRequestsBtn.addEventListener('click', () => {
+            const storedRequests = JSON.parse(localStorage.getItem('requests')) || [];
+            state.requests = storedRequests;
+            renderEmployeeRequests();
+            showModal('Requests have been refreshed.');
+        });
+
+        addDayBtn.addEventListener('click', () => {
+            const dayName = dayNameInput.value.trim();
+            const amTime = amShiftTimeInput.value.trim();
+            const pmTime = pmShiftTimeInput.value.trim();
+
+            if (!dayName || !amTime || !pmTime) {
+                showModal('Please fill out Day Name, AM Shift Time, and PM Shift Time.');
+                return;
+            }
+
+            state.shifts.push({
+                name: dayName,
+                description: dayDescriptionInput.value.trim(),
+                amTime: amTime,
+                pmTime: pmTime,
+                assigned: { AM: [], PM: [] }
+            });
+            
+            dayNameInput.value = '';
+            dayDescriptionInput.value = '';
+            amShiftTimeInput.value = '';
+            pmShiftTimeInput.value = '';
+
+            saveState();
+            renderAdminShifts();
+        });
+        
+        function handleAssign(e) {
+            const button = e.target;
+            const { dayIndex, shiftType, employeeName } = button.dataset;
+            const day = state.shifts[dayIndex];
+            
+            if (day && day.assigned[shiftType] && !day.assigned[shiftType].includes(employeeName)) {
+                day.assigned[shiftType].push(employeeName);
+                saveState();
+                
+                button.textContent = 'Added';
+                button.disabled = true;
+                button.classList.remove('btn-gold');
+                button.classList.add('btn-added');
+            }
+        }
+
+        function handleManualAdd(e) {
+            const { dayIndex, shiftType } = e.target.dataset;
+            const input = e.target.nextElementSibling;
+            const employeeName = input.value.trim();
+            
+            if (!employeeName) {
+                showModal('Please enter a name to add.');
+                return;
+            }
+
+            const day = state.shifts[dayIndex];
+            if (day && day.assigned[shiftType] && !day.assigned[shiftType].includes(employeeName)) {
+                day.assigned[shiftType].push(employeeName);
+                saveState();
+                showModal(`${employeeName} manually added to ${day.name} ${shiftType} shift.`);
+                input.value = '';
+            } else {
+                showModal('This employee is already assigned or name is invalid.');
+            }
+        }
+
+        createScheduleBtn.addEventListener('click', () => {
+            const schedule = {};
+            state.shifts.forEach(day => {
+                schedule[day.name] = {
+                    description: day.description,
+                    amTime: day.amTime,
+                    pmTime: day.pmTime,
+                    AM: day.assigned.AM,
+                    PM: day.assigned.PM
+                };
+            });
+            
+            state.finalizedSchedule = {
+                createdAt: new Date().toISOString(),
+                schedule: schedule
+            };
+            state.isScheduleLive = true;
+            
+            saveState();
+            renderAll();
+            switchView('finalized-schedule-view');
+            showModal('Schedule has been created and is now live!');
+        });
+
+        clearScheduleBtn.addEventListener('click', () => {
+            state.finalizedSchedule = null;
+            state.isScheduleLive = false;
+            // Also reset assignments on the shifts themselves
+            state.shifts.forEach(s => { s.assigned = { AM: [], PM: [] }; });
+            saveState();
+            renderAll();
+            switchView('admin-view');
+            showModal('Current schedule has been cleared and is no longer visible.');
+        });
+
+        archiveScheduleBtn.addEventListener('click', () => {
+            if (!state.finalizedSchedule) {
+                showModal('You must create a schedule before archiving it.');
+                return;
+            }
+            archiveNameModal.style.display = 'block';
+        });
+
+        cancelArchiveBtn.addEventListener('click', () => {
+            archiveNameModal.style.display = 'none';
+            archiveNameInput.value = '';
+        });
+
+        confirmArchiveBtn.addEventListener('click', () => {
+            const name = archiveNameInput.value.trim();
+            if (!name) {
+                showModal('Please provide a name for the archive.');
+                return;
+            }
+            
+            state.archives.push({
+                name: name,
+                timestamp: new Date().toISOString(),
+                scheduleData: JSON.parse(JSON.stringify(state.finalizedSchedule))
+            });
+            
+            saveState();
+            
+            // Optionally clear the schedule after archiving
+            state.finalizedSchedule = null;
+            state.isScheduleLive = false;
+            state.shifts.forEach(s => { s.assigned = { AM: [], PM: [] }; });
+            state.requests = [];
+            saveState();
+            
+            archiveNameModal.style.display = 'none';
+            archiveNameInput.value = '';
+            showModal(`Schedule archived as "${name}". Current schedule has been cleared.`);
+            renderAll();
+            switchView('admin-view');
+        });
+        
+        exportScheduleBtn.addEventListener('click', () => {
+            if (!state.finalizedSchedule) {
+                showModal('Please create a schedule before exporting.');
+                return;
+            }
+
+            const scheduleData = state.finalizedSchedule.schedule;
+            const rows = [];
+            rows.push(['Day', 'Description', 'Shift', 'Time', 'Assigned Staff']);
+
+            Object.keys(scheduleData).forEach(dayName => {
+                const day = scheduleData[dayName];
+                rows.push([dayName, day.description || '', 'AM', day.amTime, day.AM.join(', ')]);
+                rows.push([dayName, day.description || '', 'PM', day.pmTime, day.PM.join(', ')]);
+            });
+
+            const worksheet = XLSX.utils.aoa_to_sheet(rows);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Schedule.xlsx');
+            XLSX.writeFile(workbook, 'Finalized_Schedule.xlsx');
+        });
+
+        modalCloseBtn.addEventListener('click', hideModal);
+        
+        // --- Initial Load ---
+        renderAll();
+        switchView('employee-view');
+    </script>
+</body>
+</html>
